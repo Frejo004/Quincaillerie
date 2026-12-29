@@ -17,6 +17,7 @@ Prérequis : Node.js 22 ou plus, pnpm, PostgreSQL en service sur la machine.
 - `pnpm build` puis `pnpm start` : construit et sert la version de production.
 - `pnpm db:migrate` : applique les migrations versionnées.
 - `pnpm db:push` : génère une migration après modification de `drizzle/schema.ts`, puis l'applique.
+- `pnpm db:test-user` : crée le compte de test défini par `TEST_USER_EMAIL` et `TEST_USER_PASSWORD` dans `.env`, avec sa boutique.
 - `pnpm check` / `pnpm test` : types et tests.
 
 Les tests de `server/postgres.test.ts` s'exécutent seulement si `TEST_DATABASE_URL` désigne une base dédiée aux tests : ils y écrivent des données.

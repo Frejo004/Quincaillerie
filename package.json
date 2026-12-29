@@ -13,6 +13,7 @@
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:migrate": "drizzle-kit migrate",
     "db:create": "tsx scripts/create-db.ts",
+    "db:test-user": "tsx scripts/create-test-user.ts",
     "db:setup": "pnpm db:create && pnpm db:migrate"
   },
   "dependencies": {
