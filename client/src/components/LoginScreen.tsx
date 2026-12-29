@@ -1,6 +1,5 @@
 import { trpc } from "@/lib/trpc";
 import { MIN_PASSWORD_LENGTH } from "@shared/const";
-import { HardHat } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,17 +24,15 @@ export default function LoginScreen() {
     register.mutate({ name, email, password });
   };
 
-  return <main className="login-screen"><form className="login-card" onSubmit={submit}>
-    <div className="brand-mark large"><HardHat size={27} /></div>
-    <p className="eyebrow">GESTION QUINCAILLERIE</p>
-    <h1>{registering ? "Créez votre compte" : "La boutique, bien tenue."}</h1>
-    <p className="muted">{registering ? "Vous créerez ensuite votre boutique." : "Connectez-vous pour gérer votre stock, vos ventes et vos inventaires."}</p>
-    {registering && <><label className="field-label" htmlFor="name">Votre nom</label><input id="name" className="input" autoComplete="name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></>}
-    <label className="field-label" htmlFor="email">Adresse e-mail</label>
-    <input id="email" className="input" type="email" autoComplete="email" required maxLength={320} value={email} onChange={event => setEmail(event.target.value)} />
-    <label className="field-label" htmlFor="password">Mot de passe{registering && ` (${MIN_PASSWORD_LENGTH} caractères minimum)`}</label>
-    <input id="password" className="input" type="password" autoComplete={registering ? "new-password" : "current-password"} required minLength={registering ? MIN_PASSWORD_LENGTH : undefined} maxLength={200} value={password} onChange={event => setPassword(event.target.value)} />
-    <button className="button button-primary full" disabled={pending}>{pending ? "Un instant…" : registering ? "Créer mon compte" : "Se connecter"}</button>
-    <button type="button" className="text-button" onClick={() => setRegistering(value => !value)}>{registering ? "J’ai déjà un compte" : "Créer un compte"}</button>
-  </form></main>;
+  return <main className="login-screen">
+    <header><h1>{registering ? "Ouvrez votre comptoir." : "La boutique, bien tenue."}</h1></header>
+    <form className="login-card" onSubmit={submit}>
+      <h2>{registering ? "Créez votre compte" : "Connectez-vous"}</h2>
+      {registering && <label className="field">Votre nom<input id="name" autoComplete="name" required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>}
+      <label className="field">Adresse e-mail<input id="email" type="email" autoComplete="email" required maxLength={320} value={email} onChange={event => setEmail(event.target.value)} /></label>
+      <label className="field">Mot de passe<input id="password" type="password" autoComplete={registering ? "new-password" : "current-password"} required minLength={registering ? MIN_PASSWORD_LENGTH : undefined} maxLength={200} value={password} onChange={event => setPassword(event.target.value)} />{registering && <small>{MIN_PASSWORD_LENGTH} caractères minimum</small>}</label>
+      <button className="button button-primary full" disabled={pending}>{pending ? "Un instant…" : registering ? "Créer mon compte" : "Se connecter"}</button>
+      <button type="button" className="text-button" onClick={() => setRegistering(value => !value)}>{registering ? "J’ai déjà un compte" : "Créer un compte"}</button>
+    </form>
+  </main>;
 }

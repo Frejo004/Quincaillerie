@@ -266,6 +266,7 @@ export async function createSale(args: {
     const minimumTotalFcfa = normalized.reduce((sum, line) => sum + (line.minimumUnitPriceFcfa === null ? 0 : calculateLineTotal(line.quantity, line.minimumUnitPriceFcfa)), 0);
     if (args.discountFcfa > subtotalFcfa - minimumTotalFcfa) throw new Error("La remise ferait passer la vente sous le prix plancher d’un ou plusieurs articles.");
     const amounts = validateSaleAmounts({ subtotalFcfa, discountFcfa: args.discountFcfa, payments: args.payments });
+    if (amounts.creditFcfa > 0 && !args.customerName?.trim()) throw new Error("Indiquez le client pour une vente à crédit.");
     const opened = await tx.select({ id: cashSessions.id }).from(cashSessions)
       .where(and(eq(cashSessions.shopId, args.shopId), eq(cashSessions.userId, args.userId), eq(cashSessions.state, "open"))).limit(1);
     if (!opened.length) throw new Error("Ouvrez votre caisse avant de valider une vente.");

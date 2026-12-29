@@ -1,11 +1,12 @@
 import Modal from "@/components/Modal";
 import { trpc } from "@/lib/trpc";
 import { searchProducts } from "@shared/text";
-import { AlertTriangle, Boxes, ChevronDown, CirclePlus, Search, SlidersHorizontal, X } from "lucide-react";
+import MovementList from "@/components/MovementList";
+import { Pencil, Search } from "lucide-react";
 import { FormEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-const formatFcfa = (value: number) => `${new Intl.NumberFormat("fr-FR").format(value)} FCFA`;
+const format = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value);
 const categories = ["Ciment", "Fer", "Peinture", "Plomberie", "Électricité", "Outillage", "Divers"];
 
 export default function StockPage() {
@@ -27,6 +28,7 @@ export default function StockPage() {
   const filtered = useMemo(() => searchProducts(allProducts, search).filter(product =>
     category === "Toutes les familles" || product.category === category
   ), [allProducts, category, search]);
+  const manager = data?.shop.role === "manager";
   const lowStock = allProducts.filter(product => product.stockQty <= product.stockAlertQty);
 
   function submitProduct(event: FormEvent<HTMLFormElement>) {
@@ -46,14 +48,40 @@ export default function StockPage() {
     });
   }
 
-  return <section className="page-stack">
-    <div className="page-heading"><div><p className="eyebrow">CATALOGUE & DISPONIBILITÉ</p><h1>Stock</h1><p className="muted">Suivez les articles de votre boutique et repérez les ruptures avant qu’elles n’arrivent.</p></div>{data?.shop.role === "manager" && <button className="button button-primary" onClick={() => openForm(null)}><CirclePlus size={17}/> Nouvel article</button>}</div>
-    <div className="stat-row"><div className="stat-card"><span>Articles actifs</span><strong>{allProducts.length}</strong><small>dans le catalogue</small></div><div className="stat-card orange-stat"><span>À surveiller</span><strong>{lowStock.length}</strong><small>au seuil ou en rupture</small></div><div className="stat-card"><span>Familles</span><strong>{new Set(allProducts.map(item => item.category)).size}</strong><small>catégories enregistrées</small></div></div>
-    {lowStock.length > 0 && <div className="notice notice-warning"><AlertTriangle size={19}/><div><strong>{lowStock.length} article{lowStock.length > 1 ? "s" : ""} à réapprovisionner</strong><span>{lowStock.slice(0, 3).map(item => item.name).join(" · ")}{lowStock.length > 3 ? "…" : ""}</span></div></div>}
-    <div className="panel"><div className="panel-toolbar"><div className="search-box"><Search size={17}/><input aria-label="Rechercher un article" placeholder="Article, code, code-barres…" value={search} onChange={event => setSearch(event.target.value)}/></div><label className="select-wrap"><SlidersHorizontal size={16}/><select value={category} onChange={event => setCategory(event.target.value)}><option>Toutes les familles</option>{categories.map(item => <option key={item}>{item}</option>)}</select><ChevronDown size={14}/></label></div>
-      {query.isLoading ? <div className="empty-state">Chargement du catalogue…</div> : filtered.length === 0 ? <div className="empty-state"><div className="empty-icon"><Boxes size={25}/></div><strong>{allProducts.length ? "Aucun article trouvé" : "Votre catalogue est vide"}</strong><p>{allProducts.length ? "Essayez un autre nom ou une autre famille." : "Ajoutez votre premier article pour démarrer le suivi du stock et les ventes."}</p>{!allProducts.length && data?.shop.role === "manager" && <button className="button button-primary" onClick={() => openForm(null)}><CirclePlus size={16}/> Ajouter un article</button>}</div> : <div className="table-scroll"><table className="data-table"><thead><tr><th>ARTICLE</th><th>FAMILLE</th><th>DISPONIBLE</th><th>PRIX DE VENTE</th><th>ÉTAT</th>{data?.shop.role === "manager" && <th/>}</tr></thead><tbody>{filtered.map(product => { const state = product.stockQty <= 0 ? "Rupture" : product.stockQty <= product.stockAlertQty ? "Faible" : "En stock"; return <tr key={product.id}><td><div className="product-cell"><div className="product-initial">{product.name.slice(0, 1).toUpperCase()}</div><div><strong>{product.name}</strong><small>{product.sku || product.barcode || `Unité : ${product.baseUnit}`}</small></div></div></td><td><span className="category-tag">{product.category}</span></td><td><strong>{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(product.stockQty)}</strong><span className="unit-label"> {product.baseUnit}</span></td><td className="money-cell">{formatFcfa(product.salePriceFcfa)}</td><td><span className={`status-badge ${state === "En stock" ? "status-green" : state === "Faible" ? "status-amber" : "status-red"}`}><i/>{state}</span></td>{data?.shop.role === "manager" && <td><button className="icon-button" aria-label={`Modifier ${product.name}`} title="Modifier" onClick={() => openForm(product)}>···</button></td>}</tr>; })}</tbody></table></div>}
-    </div>
-    <div className="panel"><div className="panel-heading"><div><p className="eyebrow">JOURNAL DE MOUVEMENTS</p><h2>Dernières opérations</h2></div><span className="subtle-label">Les mouvements restent traçables</span></div>{!data?.recentMovements.length ? <div className="compact-empty">Les entrées, ventes et inventaires validés apparaîtront ici.</div> : <div className="movement-list">{data.recentMovements.map(movement => <div className="movement-row" key={movement.id}><div className={`movement-icon ${movement.quantityBase < 0 ? "movement-out" : "movement-in"}`}>{movement.quantityBase < 0 ? "−" : "+"}</div><div className="movement-main"><strong>{movement.productName}</strong><small>{movement.movementType === "sale" ? "Vente" : movement.movementType === "inventory_adjustment" ? "Ajustement d’inventaire" : movement.movementType === "purchase_entry" ? "Entrée de stock" : movement.movementType}</small></div><strong className={movement.quantityBase < 0 ? "negative-qty" : "positive-qty"}>{movement.quantityBase > 0 ? "+" : ""}{new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(movement.quantityBase)}</strong><time>{new Date(movement.createdAt).toLocaleDateString("fr-FR")}</time></div>)}</div>}</div>
-    {showForm && <Modal label={editing ? "Modifier l’article" : "Nouvel article"} onClose={closeForm}><form className="modal-card" onChange={() => { dirty.current = true; }} onSubmit={submitProduct}><div className="modal-header"><div><p className="eyebrow">CATALOGUE</p><h2>{editing ? "Modifier l’article" : "Nouvel article"}</h2></div><button type="button" className="icon-button" onClick={closeForm} aria-label="Fermer"><X size={19}/></button></div><div className="form-grid"><label className="form-field wide"><span>Nom de l’article *</span><input name="name" autoFocus required maxLength={180} defaultValue={editing?.name ?? ""} placeholder="Ex. Ciment Portland 50 kg"/></label><label className="form-field"><span>Famille</span><select name="category" defaultValue={editing?.category ?? "Ciment"}>{categories.map(item => <option key={item}>{item}</option>)}</select></label><label className="form-field"><span>Unité de base</span><input name="baseUnit" required defaultValue={editing?.baseUnit ?? "sac"} placeholder="sac, pièce, mètre…"/></label><label className="form-field"><span>Code article</span><input name="sku" defaultValue={editing?.sku ?? ""} placeholder="Facultatif"/></label><label className="form-field"><span>Code-barres</span><input name="barcode" defaultValue={editing?.barcode ?? ""} placeholder="Facultatif"/></label><label className="form-field"><span>Prix de vente (FCFA) *</span><input name="salePriceFcfa" type="number" min="0" step="1" required defaultValue={editing?.salePriceFcfa ?? ""}/></label><label className="form-field"><span>Prix plancher (FCFA)</span><input name="minimumPriceFcfa" type="number" min="0" step="1" defaultValue={editing?.minimumPriceFcfa ?? ""}/></label><label className="form-field"><span>Seuil d’alerte (quantité)</span><input name="stockAlertQty" type="number" min="0" step="0.001" defaultValue={editing?.stockAlertQty ?? 0}/></label>{!editing && <label className="form-field"><span>Stock initial</span><input name="openingQty" type="number" min="0" step="0.001" defaultValue="0"/></label>}{data?.shop.role === "manager" && <label className="form-field"><span>Coût d’achat (FCFA, privé)</span><input name="purchaseCostFcfa" type="number" min="0" step="1" placeholder="Visible uniquement par le gérant"/></label>}</div><div className="form-note">Les quantités sont suivies dans l’unité de base. Le coût d’achat n’est jamais affiché aux vendeurs.</div><div className="modal-footer"><button type="button" className="button button-secondary" onClick={closeForm}>Annuler</button><button className="button button-primary" disabled={save.isPending}>{save.isPending ? "Enregistrement…" : "Enregistrer l’article"}</button></div></form></Modal>}
+  return <section className="page">
+    <div className="page-heading"><div><h1>Stock</h1><p>{allProducts.length} article{allProducts.length > 1 ? "s" : ""} au catalogue{lowStock.length > 0 && <>, dont <span className="alert-text">{lowStock.length} à réapprovisionner</span></>}</p></div>{manager && <button className="button button-primary" onClick={() => openForm(null)}>Nouvel article</button>}</div>
+    {allProducts.length > 0 && <div className="toolbar">
+      <div className="search"><Search size={22} aria-hidden /><input aria-label="Rechercher un article" placeholder="Nom, code ou code-barres" value={search} onChange={event => setSearch(event.target.value)} /></div>
+      <select className="control" aria-label="Famille" value={category} onChange={event => setCategory(event.target.value)}><option>Toutes les familles</option>{categories.map(item => <option key={item}>{item}</option>)}</select>
+    </div>}
+    {!allProducts.length ? <div className="empty"><strong>Votre catalogue est vide</strong><p>Ajoutez votre premier article pour suivre le stock et commencer à vendre.</p></div>
+      : !filtered.length ? <div className="empty"><strong>Aucun article trouvé</strong><p>Essayez un autre nom ou une autre famille.</p></div>
+      : <table className="ledger"><thead><tr><th scope="col" className="extra">Code</th><th scope="col">Article</th><th scope="col" className="extra">Famille</th><th scope="col" className="num">En stock</th><th scope="col" className="num">Prix (FCFA)</th>{manager && <th scope="col"><span className="sr-only">Modifier</span></th>}</tr></thead>
+        <tbody>{filtered.map(product => <tr key={product.id}>
+          <td className="extra muted">{product.sku || product.barcode || "—"}</td>
+          <th scope="row">{product.name}<small>{product.category}</small></th>
+          <td className="extra">{product.category}</td>
+          <td className={`num ${product.stockQty <= product.stockAlertQty ? "alert-text" : ""}`}>{product.stockQty <= 0 ? "Rupture" : `${format(product.stockQty)} ${product.baseUnit}`}</td>
+          <td className="num"><strong>{format(product.salePriceFcfa)}</strong></td>
+          {manager && <td className="num"><button className="icon-button" aria-label={`Modifier ${product.name}`} title="Modifier" onClick={() => openForm(product)}><Pencil size={19} /></button></td>}
+        </tr>)}</tbody></table>}
+    <div><div className="section-heading"><h2>Derniers mouvements</h2></div><MovementList movements={data?.recentMovements ?? []} /></div>
+
+    {showForm && <Modal label={editing ? "Modifier l’article" : "Nouvel article"} onClose={closeForm}><form className="modal-card" onChange={() => { dirty.current = true; }} onSubmit={submitProduct}>
+      <h2>{editing ? "Modifier l’article" : "Nouvel article"}</h2>
+      <div className="form-grid">
+        <label className="field wide">Nom de l’article<input name="name" autoFocus required maxLength={180} defaultValue={editing?.name ?? ""} placeholder="Ex. Ciment Portland 50 kg" /></label>
+        <label className="field">Famille<select name="category" defaultValue={editing?.category ?? "Ciment"}>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
+        <label className="field">Unité de base<input name="baseUnit" required maxLength={40} defaultValue={editing?.baseUnit ?? ""} placeholder="sac, pièce, mètre…" /></label>
+        <label className="field">Prix de vente (FCFA)<input name="salePriceFcfa" type="number" min="0" step="1" required defaultValue={editing?.salePriceFcfa ?? ""} /></label>
+        <label className="field">Prix plancher (FCFA)<input name="minimumPriceFcfa" type="number" min="0" step="1" defaultValue={editing?.minimumPriceFcfa ?? ""} placeholder="Facultatif" /></label>
+        {!editing && <label className="field">Stock initial<input name="openingQty" type="number" min="0" step="0.001" defaultValue="0" /></label>}
+        <label className="field">Alerte quand il reste<input name="stockAlertQty" type="number" min="0" step="0.001" defaultValue={editing?.stockAlertQty ?? 0} /></label>
+        <label className="field">Code article<input name="sku" maxLength={80} defaultValue={editing?.sku ?? ""} placeholder="Facultatif" /></label>
+        <label className="field">Code-barres<input name="barcode" maxLength={100} defaultValue={editing?.barcode ?? ""} placeholder="Facultatif" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} /></label>
+        <label className="field wide">Coût d’achat (FCFA)<input name="purchaseCostFcfa" type="number" min="0" step="1" placeholder={editing ? "Laisser vide pour ne pas le changer" : "Facultatif"} /><small>Jamais affiché aux vendeurs.</small></label>
+      </div>
+      <div className="actions"><button type="button" className="button button-secondary" onClick={closeForm}>Annuler</button><button className="button button-primary" disabled={save.isPending}>{save.isPending ? "Enregistrement…" : "Enregistrer l’article"}</button></div>
+    </form></Modal>}
   </section>;
 }

@@ -1,21 +1,41 @@
+import { useAuth } from "@/_core/hooks/useAuth";
+import MovementList from "@/components/MovementList";
 import { trpc } from "@/lib/trpc";
-import { ArrowDownRight, ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, CirclePlus, ReceiptText, ShoppingCart, Wallet } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { Link } from "wouter";
 
 const qty = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value);
+
 export default function Home() {
-  const query = trpc.shop.mine.useQuery();
-  const data = query.data;
-  const products = data?.products ?? [];
-  const lowStock = products.filter(product => product.stockQty <= product.stockAlertQty);
-  const totalQty = products.reduce((sum, product) => sum + product.stockQty, 0);
-  const activeInventories = data?.inventories.filter(inventory => inventory.status === "counting").length ?? 0;
-  return <section className="page-stack">
-    <div className="hero-heading"><div><p className="eyebrow">ESPACE DE GESTION</p><h1>Bonjour, {data?.shop.role === "manager" ? "gérant" : "équipe"}.</h1><p className="muted">Voici le point sur votre boutique. Bonne journée de vente.</p></div><div className="hero-date"><span>VOTRE BOUTIQUE</span><strong>{data?.shop.name}</strong><small>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</small></div></div>
-    <div className="stat-row dashboard-stats"><div className="stat-card"><div className="stat-icon navy"><Boxes size={18}/></div><span>Articles au catalogue</span><strong>{products.length}</strong><small>références actives</small></div><div className={`stat-card ${lowStock.length ? "orange-stat" : ""}`}><div className="stat-icon orange"><ArrowDownRight size={18}/></div><span>Alertes de stock</span><strong>{lowStock.length}</strong><small>{lowStock.length ? "à vérifier ou réapprovisionner" : "aucune rupture signalée"}</small></div><div className="stat-card"><div className="stat-icon pale"><ArrowUpRight size={18}/></div><span>Quantité en stock</span><strong>{qty(totalQty)}</strong><small>unités de base cumulées</small></div><div className="stat-card"><div className="stat-icon green"><ClipboardCheck size={18}/></div><span>Inventaire en cours</span><strong>{activeInventories}</strong><small>{activeInventories ? "comptage à terminer" : "aucun comptage actif"}</small></div></div>
-    <div className="dashboard-main-grid"><div className="panel"><div className="panel-heading"><div><p className="eyebrow">SUIVI DU STOCK</p><h2>Articles à surveiller</h2></div><Link className="subtle-link" href="/stock">Tout le stock <ArrowRight size={15}/></Link></div>{lowStock.length ? <div className="low-stock-list">{lowStock.slice(0, 6).map(product => <div className="low-stock-row" key={product.id}><div className="product-initial alert-initial">{product.name.slice(0, 1)}</div><div className="movement-main"><strong>{product.name}</strong><small>Seuil d’alerte : {qty(product.stockAlertQty)} {product.baseUnit}</small></div><div className="low-stock-qty"><strong className={product.stockQty <= 0 ? "text-red" : "text-amber"}>{qty(product.stockQty)}</strong><small>{product.baseUnit}</small></div></div>)}</div> : <div className="compact-empty">Les articles sous leur seuil d’alerte apparaîtront ici.</div>}</div>
-      <div className="panel quick-actions-panel"><div className="panel-heading"><div><p className="eyebrow">ACTIONS COURANTES</p><h2>Aller directement</h2></div></div><Link className="quick-action" href="/sales"><span className="action-icon action-orange"><ShoppingCart size={19}/></span><span><strong>Nouvelle vente</strong><small>Ajouter des articles et encaisser</small></span><ArrowRight size={16}/></Link><Link className="quick-action" href="/stock"><span className="action-icon action-blue"><CirclePlus size={19}/></span><span><strong>Gérer le catalogue</strong><small>Articles, unités et seuils d’alerte</small></span><ArrowRight size={16}/></Link>{data?.shop.role === "manager" && <Link className="quick-action" href="/inventory"><span className="action-icon action-green"><ClipboardCheck size={19}/></span><span><strong>Démarrer un inventaire</strong><small>Compter et corriger le stock</small></span><ArrowRight size={16}/></Link>}<Link className="quick-action" href="/cash"><span className="action-icon action-purple"><Wallet size={19}/></span><span><strong>Ouvrir la caisse</strong><small>{data?.cashSession ? "Une session est déjà ouverte" : "Saisir le fond de caisse"}</small></span><ArrowRight size={16}/></Link></div></div>
-    <div className="panel"><div className="panel-heading"><div><p className="eyebrow">ACTIVITÉ RÉCENTE</p><h2>Derniers mouvements de stock</h2></div><Link className="subtle-link" href="/stock">Voir les détails <ArrowRight size={15}/></Link></div>{data?.recentMovements.length ? <div className="movement-list">{data.recentMovements.slice(0, 6).map(movement => <div className="movement-row" key={movement.id}><div className={`movement-icon ${movement.quantityBase < 0 ? "movement-out" : "movement-in"}`}>{movement.quantityBase < 0 ? "−" : "+"}</div><div className="movement-main"><strong>{movement.productName}</strong><small>{movement.movementType === "sale" ? "Vente" : movement.movementType === "inventory_adjustment" ? "Ajustement d’inventaire" : "Entrée de stock"}</small></div><strong className={movement.quantityBase < 0 ? "negative-qty" : "positive-qty"}>{movement.quantityBase > 0 ? "+" : ""}{qty(movement.quantityBase)}</strong><time>{new Date(movement.createdAt).toLocaleDateString("fr-FR")}</time></div>)}</div> : <div className="compact-empty">Les ventes, entrées de stock et inventaires validés alimenteront cet historique.</div>}</div>
-    <div className="dashboard-footnote"><ReceiptText size={15}/> Les reçus de cette version sont marqués « Reçu non fiscal ».</div>
+  const { user } = useAuth();
+  const { data } = trpc.shop.mine.useQuery();
+  if (!data) return null;
+  const manager = data.shop.role === "manager";
+  const lowStock = data.products.filter(product => product.stockQty <= product.stockAlertQty).sort((a, b) => a.stockQty - b.stockQty);
+  const counting = data.inventories.filter(inventory => inventory.status === "counting").length;
+  const tasks = [
+    !data.cashSession && { href: "/cash", title: "Ouvrir la caisse", detail: "Nécessaire avant la première vente" },
+    manager && !data.products.length && { href: "/stock", title: "Ajouter vos articles", detail: "Le catalogue est vide" },
+    manager && counting > 0 && { href: "/inventory", title: "Terminer l’inventaire", detail: `${counting} comptage en cours` },
+    manager && counting === 0 && data.products.length > 0 && { href: "/inventory", title: "Faire un inventaire", detail: "Compter et corriger le stock" },
+    data.cashSession && { href: "/cash", title: "Clôturer la caisse", detail: "En fin de journée" },
+  ].filter(task => typeof task === "object" && task !== null);
+
+  return <section className="page">
+    <div className="page-heading">
+      <div><h1>Bonjour {user?.name}</h1><p>{new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</p></div>
+      <Link className="button button-pay" style={{ width: "auto", padding: "0 32px" }} href="/sales">Nouvelle vente</Link>
+    </div>
+    <div className="columns">
+      <div><div className="section-heading"><h2>À réapprovisionner</h2><Link className="link" href="/stock">Tout le stock</Link></div>
+        {lowStock.length ? <table className="ledger"><thead><tr><th scope="col">Article</th><th scope="col" className="num">Seuil</th><th scope="col" className="num">En stock</th></tr></thead>
+          <tbody>{lowStock.slice(0, 8).map(product => <tr key={product.id}><th scope="row">{product.name}</th><td className="num">{qty(product.stockAlertQty)}</td><td className="num alert-text">{qty(product.stockQty)} {product.baseUnit}</td></tr>)}</tbody></table>
+          : <div className="empty"><p>{data.products.length ? "Aucun article sous son seuil d’alerte." : "Les articles sous leur seuil d’alerte apparaîtront ici."}</p></div>}
+      </div>
+      <div><div className="section-heading"><h2>À faire</h2></div>
+        {tasks.map(task => <Link key={task.title} className="row-link" href={task.href}><span><strong>{task.title}</strong><small>{task.detail}</small></span><ChevronRight size={20} aria-hidden /></Link>)}
+      </div>
+    </div>
+    <div><div className="section-heading"><h2>Derniers mouvements de stock</h2></div><MovementList movements={data.recentMovements.slice(0, 6)} /></div>
   </section>;
 }

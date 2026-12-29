@@ -6,7 +6,12 @@ import { getQueryKey } from "@trpc/react-query";
 import { createRoot } from "react-dom/client";
 import superjson from "superjson";
 import App from "./App";
+import "@fontsource/barlow/500.css";
+import "@fontsource/barlow/600.css";
+import "@fontsource/barlow/700.css";
+import "@fontsource/barlow-condensed/700.css";
 import "./index.css";
+import "./app.css";
 
 const queryClient = new QueryClient({
   // Le serveur est local : ne pas suspendre les requêtes quand Internet est coupé.

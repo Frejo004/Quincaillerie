@@ -4,13 +4,14 @@ import QuantityInput from "@/components/QuantityInput";
 import { emptyDraft, newTender, useSaleDraft, type CartItem, type SalePayload, type Tender } from "@/hooks/useSaleDraft";
 import { trpc } from "@/lib/trpc";
 import { resolveScan, searchProducts } from "@shared/text";
-import { ArrowRight, Barcode, Check, ChevronDown, Minus, Plus, RefreshCw, Search, ShoppingBasket, Trash2, WalletCards } from "lucide-react";
+import { ChevronDown, Minus, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "wouter";
 
 const fmt = (value: number) => `${new Intl.NumberFormat("fr-FR").format(value)} FCFA`;
 const qty = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value);
+const METHODS: [Tender["method"], string][] = [["cash", "Espèces"], ["mobile_money", "Mobile Money"], ["bank_transfer", "Virement"], ["cheque", "Chèque"]];
 const UNDO_TOAST = "panier-annuler";
 const sameLine = (a: CartItem, b: CartItem) => a.productId === b.productId && a.unitId === b.unitId;
 
@@ -52,7 +53,8 @@ export default function SalesPage() {
     },
   });
 
-  const matches = useMemo(() => searchProducts(products, search).slice(0, 7), [products, search]);
+  const found = useMemo(() => searchProducts(products, search), [products, search]);
+  const matches = found.slice(0, 24);
   const subtotal = cart.reduce((sum, item) => sum + Math.round(item.quantity * item.unitPriceFcfa), 0);
   const discountFcfa = Math.min(draft.discountFcfa, subtotal);
   const total = subtotal - discountFcfa;
@@ -61,7 +63,9 @@ export default function SalesPage() {
   const tenderTotal = creditOnly ? 0 : tenders.reduce((sum, tender) => sum + amountOf(tender), 0);
   const credit = total - tenderTotal;
   const sessionOpen = Boolean(workspace.data?.cashSession);
-  const optionsInUse = discountFcfa > 0 || Boolean(customerName) || creditOnly || tenders.length > 1;
+  const optionsInUse = discountFcfa > 0 || Boolean(customerName) || creditOnly || tenders.length > 1 || credit > 0;
+  // Une dette sans nom ne pourrait pas être réclamée.
+  const missingCustomer = cart.length > 0 && credit > 0 && !customerName.trim();
   const optionsVisible = showOptions || optionsInUse;
   const locked = Boolean(pending);
 
@@ -97,7 +101,7 @@ export default function SalesPage() {
     const product = resolveScan(products, search);
     if (product) return addItem(product);
     searchInput.current?.select();
-    toast.error(matches.length ? "Plusieurs articles correspondent : choisissez dans la liste." : `Aucun article pour « ${search.trim()} ».`);
+    toast.error(matches.length ? "Plusieurs articles correspondent : touchez le bon." : `Aucun article pour « ${search.trim()} ».`);
   };
 
   const send = (payload: SalePayload) => { toast.dismiss(UNDO_TOAST); patch({ pending: payload }); sale.mutate(payload); };
@@ -114,89 +118,93 @@ export default function SalesPage() {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   };
 
-  return <section className="page-stack sales-page">
-    <div className="page-heading">
-      <div><p className="eyebrow">ENCAISSEMENT</p><h1>Vente rapide</h1><p className="muted">Recherchez ou scannez, ajoutez au panier, encaissez.</p></div>
-      <span className={`status-badge ${sessionOpen ? "status-green" : "status-amber"}`}><i />{sessionOpen ? "Caisse ouverte" : "Caisse fermée"}</span>
-    </div>
-    {!sessionOpen && <div className="notice notice-warning"><WalletCards size={19} /><div><strong>Ouvrez la caisse avant de vendre</strong><span>Votre panier est conservé pendant ce temps.</span></div><Link className="button button-secondary compact" href="/cash">Ouvrir la caisse <ArrowRight size={15} /></Link></div>}
-    {locked && !sale.isPending && <div className="notice notice-warning" role="alert"><RefreshCw size={19} /><div><strong>Le serveur n’a pas confirmé la vente</strong><span>Renvoyez-la : si elle est déjà enregistrée, aucun doublon ne sera créé.</span></div><button className="button button-primary" onClick={() => send(pending!)}>Renvoyer la vente</button></div>}
-    <div className="sales-layout">
-      <div className="sales-products">
-        <div className="panel search-panel">
-          <form className="search-box sales-search" onSubmit={event => { event.preventDefault(); submitSearch(); }}>
-            <Search size={19} />
-            <input id="sale-search" ref={searchInput} autoFocus autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} placeholder="Rechercher un article ou scanner son code…" aria-label="Rechercher article" />
-            <span className="scan-hint"><Barcode size={18} /> Entrée pour ajouter</span>
-          </form>
-          {search.trim() && <div className="search-results">{matches.length ? matches.map(product => <button key={product.id} className="search-result" disabled={locked} onClick={() => addItem(product)}>
-            <div className="product-initial">{product.name.slice(0, 1)}</div>
-            <div className="movement-main"><strong>{product.name}</strong><small>{product.sku || product.category} · Stock {qty(product.stockQty)} {product.baseUnit}</small></div>
-            <strong>{fmt(product.salePriceFcfa)}</strong><Plus size={17} />
-          </button>) : <div className="compact-empty">Aucun article correspondant dans le catalogue.</div>}</div>}
-        </div>
-        <div className="panel favorites-panel">
-          <div className="panel-heading"><div><p className="eyebrow">CATALOGUE</p><h2>Articles disponibles</h2></div><span className="subtle-label">{products.length > 12 ? `12 sur ${products.length} · recherchez les autres` : `${products.length} article(s)`}</span></div>
-          {products.length ? <div className="quick-products">{products.slice(0, 12).map(product => <button key={product.id} className="quick-product" disabled={locked} onClick={() => addItem(product)}>
-            <span className="quick-product-icon">{product.name.slice(0, 1).toUpperCase()}</span><strong>{product.name}</strong>
-            <small>{qty(product.stockQty)} {product.baseUnit} en stock</small><b>{fmt(product.salePriceFcfa)}</b><span className="quick-add"><Plus size={18} /></span>
-          </button>)}</div> : <div className="empty-state"><div className="empty-icon"><ShoppingBasket size={25} /></div><strong>Aucun article à vendre</strong><p>Ajoutez vos premiers produits dans le catalogue de stock.</p><Link className="button button-secondary" href="/stock">Aller au stock</Link></div>}
-        </div>
-      </div>
+  const single = !creditOnly && tenders.length === 1 ? tenders[0] : null;
+  const reference = (tender: Tender) => tender.method === "mobile_money" && <input className="control" aria-label="Référence Mobile Money" placeholder="Référence Mobile Money (obligatoire)" maxLength={120} value={tender.reference} onChange={event => updateTender(tender.idempotencyKey, { reference: event.target.value })} />;
+  const amount = (tender: Tender) => <input className="control" aria-label="Montant encaissé" type="number" min="0" step="1" value={amountOf(tender)} onChange={event => updateTender(tender.idempotencyKey, { amountFcfa: Math.max(0, Math.round(Number(event.target.value) || 0)) })} />;
+  const totalText = new Intl.NumberFormat("fr-FR").format(total);
 
-      <aside className="panel sale-checkout"><fieldset className="checkout-fields" disabled={locked}>
-        <div className="checkout-heading"><div><p className="eyebrow">TICKET EN COURS</p><h2>Panier <span className="cart-count value-flash" key={cart.length}>{cart.length}</span></h2></div><button className="text-button" disabled={!cart.length} onClick={() => removeLines(cart, "Panier vidé.")}>Vider</button></div>
-        {!cart.length ? <div className="cart-empty"><div className="empty-icon"><ShoppingBasket size={25} /></div><strong>Le panier est vide</strong><span>Ajoutez un article pour commencer la vente.</span></div> : <div className="cart-lines">{cart.map(item => {
-          const stock = products.find(product => product.id === item.productId)?.stockQty ?? 0;
-          const lineTotal = Math.round(item.quantity * item.unitPriceFcfa);
-          const remove = () => removeLines([item], `${item.name} retiré du panier.`);
-          return <div className="cart-line" key={`${item.productId}-${item.unitId}`}>
-            <div className="cart-line-top"><div><strong>{item.name}</strong><small>{fmt(item.unitPriceFcfa)} / {item.unitName}</small></div><button className="icon-button delete-line" onClick={remove} aria-label={`Retirer ${item.name}`}><Trash2 size={17} /></button></div>
-            <div className="cart-line-controls">
-              <div className="quantity-control">
-                <button aria-label={`Diminuer ${item.name}`} onClick={() => item.quantity <= 1 ? remove() : updateLine(item, item.quantity - 1)}><Minus size={17} /></button>
-                <QuantityInput label={`Quantité de ${item.name}`} value={item.quantity} onChange={quantity => updateLine(item, quantity)} />
-                <button aria-label={`Augmenter ${item.name}`} onClick={() => updateLine(item, item.quantity + 1)}><Plus size={17} /></button>
-              </div>
-              <strong className="value-flash" key={lineTotal}>{fmt(lineTotal)}</strong>
+  return <section className="sale">
+    <div className="sale-search">
+      <h1 className="sr-only">Vente</h1>
+      {locked && !sale.isPending && <div className="notice notice-warning" role="alert"><div><strong>Le serveur n’a pas confirmé la vente</strong><span>Renvoyez-la : si elle est déjà enregistrée, aucun doublon ne sera créé.</span></div><button className="button button-primary" onClick={() => send(pending!)}>Renvoyer la vente</button></div>}
+      {!sessionOpen && <div className="notice notice-warning"><div><strong>Ouvrez la caisse avant de vendre</strong><span>Votre panier est conservé pendant ce temps.</span></div><Link className="button button-primary" href="/cash">Ouvrir la caisse</Link></div>}
+      <form className="search" onSubmit={event => { event.preventDefault(); submitSearch(); }}>
+        <Search size={24} aria-hidden />
+        <input id="sale-search" ref={searchInput} autoFocus autoComplete="off" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nom ou code-barres" aria-label="Rechercher ou scanner un article" />
+        <small>Entrée pour ajouter</small>
+      </form>
+    </div>
+
+    <aside className="sale-ticket" aria-label="Ticket"><fieldset disabled={locked}>
+      <div className="total"><div><span>À payer</span><button className="text-button" disabled={!cart.length} onClick={() => removeLines(cart, "Panier vidé.")}>Vider</button></div>
+        <span className={`number ${totalText.length > 8 ? "long" : ""}`} aria-live="polite">{totalText}<small>FCFA</small></span></div>
+      <div className="ticket-lines">{!cart.length ? <div className="empty"><p>Scannez ou touchez un article pour commencer.</p></div> : cart.map(item => {
+        const stock = products.find(product => product.id === item.productId)?.stockQty ?? 0;
+        const lineTotal = Math.round(item.quantity * item.unitPriceFcfa);
+        const remove = () => removeLines([item], `${item.name} retiré du panier.`);
+        return <div className="ticket-line" key={`${item.productId}-${item.unitId}`}>
+          <div>
+            <div className="name"><strong>{item.name}</strong><small>{fmt(item.unitPriceFcfa)} / {item.unitName}</small></div>
+            <div className="stepper">
+              <button aria-label={item.quantity <= 1 ? `Retirer ${item.name}` : `Diminuer ${item.name}`} onClick={() => item.quantity <= 1 ? remove() : updateLine(item, item.quantity - 1)}>{item.quantity <= 1 ? <Trash2 size={19} /> : <Minus size={20} />}</button>
+              <QuantityInput label={`Quantité de ${item.name}`} value={item.quantity} onChange={quantity => updateLine(item, quantity)} />
+              <button aria-label={`Augmenter ${item.name}`} onClick={() => updateLine(item, item.quantity + 1)}><Plus size={20} /></button>
             </div>
-            {item.quantity * item.baseQtyPerUnit > stock && <p className="line-warning">Stock enregistré : {qty(stock)}. Vérifiez la quantité.</p>}
-          </div>;
-        })}</div>}
+            <span className="number value-flash" key={lineTotal}>{new Intl.NumberFormat("fr-FR").format(lineTotal)}</span>
+          </div>
+          {item.quantity * item.baseQtyPerUnit > stock && <p className="alert-text">Stock enregistré : {qty(stock)}. Vérifiez la quantité.</p>}
+        </div>;
+      })}</div>
 
-        <div className="payment-box">
-          {creditOnly ? <div className="credit-balance"><span>Vente entièrement à crédit</span><strong>{fmt(total)}</strong></div> : tenders.map(tender => <div className="tender-row" key={tender.idempotencyKey}>
-            <select aria-label="Mode de paiement" value={tender.method} onChange={event => updateTender(tender.idempotencyKey, { method: event.target.value as Tender["method"] })}><option value="cash">Espèces</option><option value="mobile_money">Mobile Money</option><option value="bank_transfer">Virement</option><option value="cheque">Chèque</option></select>
-            <input aria-label="Montant encaissé" type="number" min="0" step="1" value={amountOf(tender)} onChange={event => updateTender(tender.idempotencyKey, { amountFcfa: Math.max(0, Math.round(Number(event.target.value) || 0)) })} />
-            {tenders.length > 1 && <button className="icon-button" aria-label="Retirer le paiement" onClick={() => patch({ tenders: tenders.filter(entry => entry !== tender) })}><Trash2 size={17} /></button>}
-            {tender.method === "mobile_money" && <input className="reference-input" aria-label="Référence Mobile Money" placeholder="Référence Mobile Money obligatoire" value={tender.reference} onChange={event => updateTender(tender.idempotencyKey, { reference: event.target.value })} />}
-          </div>)}
-          {credit > 0 && !creditOnly && <div className="credit-balance"><span>Reste en crédit</span><strong>{fmt(credit)}</strong></div>}
-          {credit < 0 && <p className="line-warning" role="alert">Les paiements dépassent le total de {fmt(-credit)}.</p>}
-        </div>
+      <div className="checkout">
+        {single && <>
+          <div className="methods" role="group" aria-label="Mode de paiement">{METHODS.map(([method, label]) => <button key={method} aria-pressed={single.method === method} onClick={() => updateTender(single.idempotencyKey, { method })}>{label}</button>)}</div>
+          {reference(single)}
+        </>}
+        {!creditOnly && !single && tenders.map(tender => <div className="split" key={tender.idempotencyKey}>
+          <select className="control" aria-label="Mode de paiement" value={tender.method} onChange={event => updateTender(tender.idempotencyKey, { method: event.target.value as Tender["method"] })}>{METHODS.map(([method, label]) => <option key={method} value={method}>{label}</option>)}</select>
+          {amount(tender)}
+          <button className="icon-button" aria-label="Retirer le paiement" onClick={() => patch({ tenders: tenders.filter(entry => entry !== tender) })}><Trash2 size={19} /></button>
+          {reference(tender)}
+        </div>)}
 
-        {!optionsInUse && <button className="options-toggle" aria-expanded={optionsVisible} onClick={() => setShowOptions(value => !value)}>Client, remise, crédit, paiement mixte <ChevronDown size={16} className={optionsVisible ? "flipped" : ""} /></button>}
-        {optionsVisible && <div className="checkout-options">
-          <label className="checkout-label">Client ou chantier <input value={customerName} maxLength={180} onChange={event => patch({ customerName: event.target.value })} placeholder="Client comptant (facultatif)" /></label>
-          <label className="discount-input"><span>Remise (FCFA)</span><input type="number" min="0" step="1" value={discountFcfa} onChange={event => patch({ discountFcfa: Math.max(0, Math.min(subtotal, Math.round(Number(event.target.value) || 0))) })} /></label>
-          <label className="credit-toggle"><input type="checkbox" checked={creditOnly} onChange={event => patch({ creditOnly: event.target.checked, tenders: [newTender()] })} /><span>Toute la vente à crédit</span></label>
-          {!creditOnly && tenders.length < 8 && <button className="text-button" onClick={() => patch({ tenders: [...tenders.map(tender => ({ ...tender, amountFcfa: amountOf(tender) })), newTender("mobile_money", Math.max(0, credit))] })}><Plus size={15} /> Ajouter un paiement</button>}
-        </div>}
+        {!optionsInUse && <button className="toggle" aria-expanded={optionsVisible} onClick={() => setShowOptions(value => !value)}>Client, remise, acompte ou crédit <ChevronDown size={20} className={optionsVisible ? "flipped" : ""} aria-hidden /></button>}
+        {optionsVisible && <>
+          <label className="field">Client ou chantier<input value={customerName} maxLength={180} aria-invalid={missingCustomer} onChange={event => patch({ customerName: event.target.value })} placeholder={credit > 0 ? "Obligatoire pour un crédit" : "Facultatif"} /></label>
+          <label className="amount">Remise (FCFA)<input className="control" type="number" min="0" step="1" value={discountFcfa} onChange={event => patch({ discountFcfa: Math.max(0, Math.min(subtotal, Math.round(Number(event.target.value) || 0))) })} /></label>
+          {single && <div className="amount"><span>Montant encaissé</span>{amount(single)}</div>}
+          {!creditOnly && tenders.length < 8 && <button className="text-button" style={{ alignSelf: "flex-start" }} onClick={() => patch({ tenders: [...tenders.map(tender => ({ ...tender, amountFcfa: amountOf(tender) })), newTender("mobile_money", Math.max(0, credit))] })}><Plus size={18} /> Ajouter un autre paiement</button>}
+          <label className="check"><input type="checkbox" checked={creditOnly} onChange={event => patch({ creditOnly: event.target.checked, tenders: [newTender()] })} />Toute la vente à crédit</label>
+        </>}
 
-        <div className="checkout-money">
-          {discountFcfa > 0 && <><div><span>Sous-total</span><strong>{fmt(subtotal)}</strong></div><div><span>Remise</span><strong>− {fmt(discountFcfa)}</strong></div></>}
-          <div className="total-row"><span>Total à payer</span><strong className="value-flash" key={total} aria-live="polite">{fmt(total)}</strong></div>
-        </div>
-        <button className="button button-primary validate-sale" disabled={!cart.length || !sessionOpen || sale.isPending || credit < 0} onClick={submitSale}><Check size={18} />{sale.isPending ? "Enregistrement…" : "Valider la vente"}</button>
-        <p className="tax-note">Reçu non fiscal</p>
-      </fieldset></aside>
+        {credit > 0 && <div className="pair"><span>Reste à crédit</span><span className="number">{fmt(credit)}</span></div>}
+        {missingCustomer && <p className="hint alert-text" role="alert">Indiquez le client qui doit ce montant.</p>}
+        {credit < 0 && <p className="hint alert-text" role="alert">Les paiements dépassent le total de {fmt(-credit)}.</p>}
+        <button className="button button-pay" disabled={!cart.length || !sessionOpen || sale.isPending || credit < 0 || missingCustomer} onClick={submitSale}>{sale.isPending ? "Enregistrement…" : credit > 0 ? "Enregistrer à crédit" : "Encaisser"}</button>
+      </div>
+    </fieldset></aside>
+
+    <div className="sale-catalog">
+      {matches.length ? <div className="tiles">{matches.map(product => {
+        const inCart = cart.filter(item => item.productId === product.id).reduce((sum, item) => sum + item.quantity, 0);
+        const low = product.stockQty <= product.stockAlertQty;
+        return <button key={product.id} className="tile" disabled={locked} aria-label={`Ajouter ${product.name}`} onClick={() => addItem(product)}>
+          <strong>{product.name}</strong>
+          <span><span className="number">{new Intl.NumberFormat("fr-FR").format(product.salePriceFcfa)}</span><small className={low ? "alert-text" : ""}>{low ? "Reste " : ""}{qty(product.stockQty)} {product.baseUnit}</small></span>
+          {inCart > 0 && <i className="value-flash" key={inCart}>{qty(inCart)}</i>}
+        </button>;
+      })}</div> : products.length ? <div className="empty"><strong>Aucun article pour « {search.trim()} »</strong><p>Vérifiez l’orthographe ou essayez le code de l’article.</p></div>
+        : <div className="empty"><strong>Aucun article à vendre</strong><p>Ajoutez d’abord vos produits au catalogue.</p><Link className="button button-primary" href="/stock">Aller au stock</Link></div>}
+      {found.length > matches.length && <p className="muted">{matches.length} articles affichés sur {found.length}. Recherchez pour trouver les autres.</p>}
     </div>
-    {lastReceipt && <Modal label="Vente enregistrée" onClose={closeReceipt}><div className="receipt-card">
-      <div className="receipt-success"><span><Check size={25} /></span><p className="eyebrow">VENTE ENREGISTRÉE</p><h2>Merci, c’est noté.</h2></div>
-      <div className="receipt-number">{lastReceipt.receiptNo}<small>REÇU NON FISCAL</small></div>
-      <div className="receipt-total"><span>Total de la vente</span><strong>{fmt(lastReceipt.totalFcfa)}</strong></div>
-      <div className="receipt-total"><span>Reste à crédit</span><strong>{fmt(lastReceipt.creditFcfa)}</strong></div>
-      <div className="receipt-actions"><button className="button button-secondary" onClick={() => shareReceipt(lastReceipt)}>Partager WhatsApp</button><button className="button button-primary" autoFocus onClick={closeReceipt}>Nouvelle vente</button></div>
+
+    {lastReceipt && <Modal label="Vente enregistrée" onClose={closeReceipt}><div className="modal-card receipt">
+      <div className="total"><div><h2>Vente enregistrée</h2></div><span className={`number ${lastReceipt.totalFcfa > 999999 ? "long" : ""}`}>{new Intl.NumberFormat("fr-FR").format(lastReceipt.totalFcfa)}<small>FCFA</small></span></div>
+      <div className="body">
+        {lastReceipt.creditFcfa > 0 && <div className="pair"><span>Reste à crédit</span><span className="number">{fmt(lastReceipt.creditFcfa)}</span></div>}
+        <div className="pair"><span>Reçu non fiscal</span><span>{lastReceipt.receiptNo}</span></div>
+        <div className="actions"><button className="button button-secondary" onClick={() => shareReceipt(lastReceipt)}>Partager WhatsApp</button><button className="button button-primary" autoFocus onClick={closeReceipt}>Nouvelle vente</button></div>
+      </div>
     </div></Modal>}
   </section>;
 }
