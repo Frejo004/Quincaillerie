@@ -24,6 +24,6 @@ function AppRoutes() {
 }
 
 function App() {
-  return <ErrorBoundary><ThemeProvider defaultTheme="light"><TooltipProvider><Toaster/><AppRoutes/></TooltipProvider></ThemeProvider></ErrorBoundary>;
+  return <ErrorBoundary><ThemeProvider defaultTheme="light"><TooltipProvider><Toaster position="top-center"/><AppRoutes/></TooltipProvider></ThemeProvider></ErrorBoundary>;
 }
 export default App;

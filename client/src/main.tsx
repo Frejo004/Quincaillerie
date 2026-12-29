@@ -8,7 +8,10 @@ import superjson from "superjson";
 import App from "./App";
 import "./index.css";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  // Le serveur est local : ne pas suspendre les requêtes quand Internet est coupé.
+  defaultOptions: { queries: { networkMode: "always" }, mutations: { networkMode: "always" } },
+});
 
 // Session expirée : relire le compte fait réapparaître l'écran de connexion.
 const refreshAuthIfUnauthorized = (error: unknown) => {

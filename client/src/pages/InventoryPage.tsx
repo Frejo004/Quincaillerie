@@ -1,6 +1,6 @@
 import { trpc } from "@/lib/trpc";
 import { ArrowLeft, Check, ClipboardCheck, ClipboardList, Plus, RefreshCw } from "lucide-react";
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 const qty = (value: number) => new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 3 }).format(value);
@@ -22,12 +22,17 @@ export default function InventoryPage() {
   const role = workspace.data?.shop.role;
   if (role === "seller") return <section className="page-stack"><div className="page-heading"><div><p className="eyebrow">STOCK & CONTRÔLE</p><h1>Inventaires</h1></div></div><div className="notice notice-neutral"><ClipboardList size={20}/><div><strong>Validation réservée au gérant</strong><span>Un gérant peut démarrer, compter et valider un inventaire. Demandez-lui l’accès à cette fonction.</span></div></div></section>;
 
+  if (selectedId && detail.isLoading) return <section className="page-stack" role="status" aria-label="Chargement de l’inventaire">
+    <div className="skeleton" style={{ height: 62, maxWidth: 340 }} /><div className="skeleton" style={{ height: 72 }} /><div className="skeleton" style={{ height: 320 }} />
+  </section>;
+
   if (selectedId && detail.data) {
     const session = detail.data.session;
     const missingCount = detail.data.lines.filter(line => line.countedQtyBase === null).length;
     return <section className="page-stack">
       <div className="page-heading"><div><button className="back-button" onClick={() => setSelectedId(null)}><ArrowLeft size={16}/> Retour aux inventaires</button><p className="eyebrow">COMPTAGE PHYSIQUE</p><h1>Inventaire</h1><p className="muted">Le stock théorique est celui du début du comptage. Saisissez le nombre réellement présent.</p></div><span className={`status-badge ${session.status === "validated" ? "status-green" : "status-amber"}`}><i/>{statusLabel[session.status]}</span></div>
       <div className="inventory-summary"><div><span>Articles à compter</span><strong>{detail.data.lines.length}</strong></div><div><span>Comptages manquants</span><strong className={missingCount ? "text-amber" : "text-green"}>{missingCount}</strong></div><div><span>Démarré le</span><strong>{new Date(session.startedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</strong></div></div>
+      <div className="progress-track" role="progressbar" aria-label="Articles comptés" aria-valuemin={0} aria-valuemax={detail.data.lines.length} aria-valuenow={detail.data.lines.length - missingCount}><i style={{ transform: `scaleX(${1 - missingCount / Math.max(1, detail.data.lines.length)})` }} /></div>
       <div className="panel"><div className="panel-heading"><div><p className="eyebrow">SAISIE DES QUANTITÉS</p><h2>Articles de la boutique</h2></div><span className="subtle-label">{detail.data.lines.length} lignes</span></div><div className="inventory-list">{detail.data.lines.map(line => <InventoryLineRow key={line.id} line={line} inventoryId={selectedId} readOnly={session.status !== "counting"} />)}</div></div>
       {session.status === "counting" && <div className="sticky-action-bar"><span>{missingCount ? `${missingCount} article(s) restent à compter` : "Tous les articles sont comptés"}</span><button className="button button-primary" disabled={missingCount > 0 || validate.isPending} onClick={() => { if (window.confirm("Valider cet inventaire et enregistrer tous les ajustements de stock ?")) validate.mutate({ inventoryId: selectedId }); }}><ClipboardCheck size={17}/>{validate.isPending ? "Validation…" : "Valider l’inventaire"}</button></div>}
     </section>;
@@ -45,6 +50,8 @@ function InventoryLineRow({ line, inventoryId, readOnly }: { line: any; inventor
   const [count, setCount] = useState(line.countedQtyBase === null ? "" : String(line.countedQtyBase));
   const [reason, setReason] = useState(line.reason ?? "");
   const save = trpc.inventory.count.useMutation({ onSuccess: async result => { await utils.inventory.details.invalidate(); toast.success(`Comptage enregistré · écart ${result.differenceQtyBase > 0 ? "+" : ""}${qty(result.differenceQtyBase)} ${line.unit}`); }, onError: error => toast.error(error.message) });
+  const dirty = count !== (line.countedQtyBase === null ? "" : String(line.countedQtyBase)) || reason !== (line.reason ?? "");
+  const submit = (event: FormEvent) => { event.preventDefault(); if (count && dirty && !save.isPending) save.mutate({ inventoryId, lineId: line.id, countedQty: Number(count), reason }); };
   const difference = line.countedQtyBase === null ? null : line.differenceQtyBase;
-  return <div className="inventory-line"><div className="inventory-line-product"><div className="product-initial">{line.productName.slice(0, 1).toUpperCase()}</div><div><strong>{line.productName}</strong><small>Stock théorique : {qty(line.expectedQtyBase)} {line.unit}</small></div></div><div className="count-entry"><label>Quantité comptée<div className="count-input-wrap"><input type="number" min="0" step="0.001" value={count} disabled={readOnly} onChange={event => setCount(event.target.value)} placeholder="0"/><span>{line.unit}</span></div></label></div>{!readOnly && <label className="reason-entry">Motif si écart<input value={reason} onChange={event => setReason(event.target.value)} placeholder="Optionnel"/></label>}<div className="difference-box"><small>Écart</small><strong className={difference === null ? "muted" : difference < 0 ? "text-red" : difference > 0 ? "text-green" : "text-muted"}>{difference === null ? "—" : `${difference > 0 ? "+" : ""}${qty(difference)}`}</strong></div>{!readOnly && <button className="button button-secondary save-count" disabled={!count || save.isPending} onClick={() => save.mutate({ inventoryId, lineId: line.id, countedQty: Number(count), reason })}>{save.isPending ? "…" : <><Check size={15}/> Enregistrer</>}</button>}</div>;
+  return <form className="inventory-line" onSubmit={submit}><div className="inventory-line-product"><div className="product-initial">{line.productName.slice(0, 1).toUpperCase()}</div><div><strong>{line.productName}</strong><small>Stock théorique : {qty(line.expectedQtyBase)} {line.unit}</small></div></div><div className="count-entry"><label>Quantité comptée<div className="count-input-wrap"><input type="number" min="0" step="0.001" value={count} disabled={readOnly} onChange={event => setCount(event.target.value)} placeholder="0"/><span>{line.unit}</span></div></label></div>{!readOnly && <label className="reason-entry">Motif si écart<input value={reason} onChange={event => setReason(event.target.value)} placeholder="Optionnel"/></label>}<div className="difference-box"><small>Écart</small><strong className={difference === null ? "muted" : difference < 0 ? "text-red" : difference > 0 ? "text-green" : "text-muted"}>{difference === null ? "—" : `${difference > 0 ? "+" : ""}${qty(difference)}`}</strong></div>{!readOnly && <button className="button button-secondary save-count" disabled={!count || !dirty || save.isPending}>{save.isPending ? "…" : <><Check size={15}/> {dirty || !count ? "Enregistrer" : "Enregistré"}</>}</button>}</form>;
 }

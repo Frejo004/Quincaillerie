@@ -236,7 +236,13 @@ export async function createSale(args: {
 }) {
   const db = await dbOrThrow();
   const oldSale = await db.select().from(sales).where(and(eq(sales.shopId, args.shopId), eq(sales.idempotencyKey, args.idempotencyKey))).limit(1);
-  if (oldSale.length) return { id: oldSale[0].id, receiptNo: oldSale[0].receiptNo, totalFcfa: oldSale[0].totalFcfa, replayed: true };
+  if (oldSale.length) {
+    const [paid] = await db.select({ amount: sum(paymentMovements.amountFcfa) }).from(paymentMovements)
+      .where(and(eq(paymentMovements.shopId, args.shopId), eq(paymentMovements.saleId, oldSale[0].id)));
+    const { id, receiptNo, totalFcfa } = oldSale[0];
+    const paidFcfa = number(paid?.amount);
+    return { id, receiptNo, totalFcfa, paidFcfa, creditFcfa: totalFcfa - paidFcfa, replayed: true };
+  }
   if (!args.items.length) throw new Error("Ajoutez au moins un article au panier.");
   return db.transaction(async tx => {
     const normalized: { productId: string; productName: string; quantity: number; quantityBase: number; unitName: string; unitPriceFcfa: number; lineTotalFcfa: number; minimumUnitPriceFcfa: number | null }[] = [];

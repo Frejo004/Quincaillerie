@@ -1,10 +1,17 @@
 import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
+import { DrizzleQueryError } from "drizzle-orm";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  // Une erreur SQL contient la requête et ses données : l'utilisateur reçoit un message simple.
+  errorFormatter({ shape, error }) {
+    if (!(error.cause instanceof DrizzleQueryError)) return shape;
+    console.error("[Database]", error.cause.cause?.message ?? "erreur inconnue");
+    return { ...shape, message: "La base de données n’a pas pu traiter la demande. Réessayez.", data: { ...shape.data, stack: undefined } };
+  },
 });
 
 export const router = t.router;

@@ -69,7 +69,7 @@ describe.skipIf(!testUrl)("parcours sur PostgreSQL", () => {
       payments: [{ idempotencyKey: randomUUID(), method: "cash" as const, amountFcfa: 12500 }],
     };
     expect(await api.sales.create(sale)).toMatchObject({ totalFcfa: 12500, creditFcfa: 0, replayed: false });
-    expect(await api.sales.create(sale)).toMatchObject({ replayed: true });
+    expect(await api.sales.create(sale)).toMatchObject({ replayed: true, totalFcfa: 12500, paidFcfa: 12500, creditFcfa: 0 });
     expect((await api.shop.mine())!.products[0].stockQty).toBe(8);
 
     const { inventoryId } = await api.inventory.start({});
