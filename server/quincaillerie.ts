@@ -121,7 +121,7 @@ export async function saveProduct(args: {
     }
     if (args.purchaseCostFcfa !== undefined) {
       await tx.insert(productCosts).values({ productId, shopId: args.shopId, purchaseCostFcfa: args.purchaseCostFcfa, updatedAt: now })
-        .onDuplicateKeyUpdate({ set: { shopId: args.shopId, purchaseCostFcfa: args.purchaseCostFcfa, updatedAt: now } });
+        .onConflictDoUpdate({ target: productCosts.productId, set: { shopId: args.shopId, purchaseCostFcfa: args.purchaseCostFcfa, updatedAt: now } });
     }
   });
   return { id: productId };

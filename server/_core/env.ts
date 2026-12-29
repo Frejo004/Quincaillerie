@@ -1,12 +1,10 @@
-// Platform values are read at use time. See the Webdev service/authentication skills.
 export const ENV = {
-  get appId() { return process.env.MANUS_PROJECT_ID ?? ""; },
-  get cookieSecret() { return process.env.MANUS_JWT_SECRET ?? ""; },
   get databaseUrl() { return process.env.DATABASE_URL ?? ""; },
-  get oAuthServerUrl() { return process.env.MANUS_OAUTH_API_URL ?? ""; },
-  // Preserve the legacy hint when supplied; otherwise roles remain application data.
-  get ownerOpenId() { return process.env.OWNER_OPEN_ID ?? ""; },
-  get isProduction() { return process.env.NODE_ENV === "production"; },
-  get forgeApiUrl() { return process.env.MANUS_API_URL ?? ""; },
-  get forgeApiKey() { return process.env.MANUS_API_KEY ?? ""; },
+  get sessionSecret() { return process.env.SESSION_SECRET ?? ""; },
 };
+
+/** Arrête le démarrage avec un message clair si la configuration est incomplète. */
+export function assertEnv() {
+  if (!ENV.databaseUrl) throw new Error("DATABASE_URL est absent. Copiez .env.example vers .env et complétez-le.");
+  if (ENV.sessionSecret.length < 32) throw new Error("SESSION_SECRET doit contenir au moins 32 caractères (voir .env.example).");
+}

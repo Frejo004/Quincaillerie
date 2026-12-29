@@ -1,14 +1,26 @@
 # Quincaillerie Bénin
 
-React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
+Gestion de stock, inventaires, ventes et caisse. React + Vite, Express + tRPC, Drizzle ORM, PostgreSQL local.
 
-- `pnpm dev`: development server; honors `PORT` (default 3000).
-- `pnpm build` / `pnpm start`: build and serve `dist/index.js` and `dist/public/`.
-- `pnpm db:migrate`: apply checked-in migrations. `pnpm db:push`: generate and apply new schema changes.
-- `pnpm check` / `pnpm test`: types and application tests.
+## Installation
 
-Start with the Webdev skill's default-template guide. Platform login, storage, payments and service contracts live in its shared references; read the relevant capability before extending its helper.
+Prérequis : Node.js 22 ou plus, pnpm, PostgreSQL en service sur la machine.
 
-`server/_core/publicConfig.ts` exposes only named public runtime values. Private keys stay server-side. The platform serves managed `/manus-storage/` assets; the application does not register a second proxy.
+1. `pnpm install`
+2. Copier `.env.example` vers `.env`, puis renseigner `DATABASE_URL` et `SESSION_SECRET`.
+3. `pnpm db:setup` : crée la base si besoin et applique les migrations.
+4. `pnpm dev`, puis ouvrir http://localhost:3000 et créer un compte.
 
-Platform configuration is readable and editable through `webdev.config`. Default settings are initial values, not enforced constraints. The agent may modify the files, commands and configuration or follow the flexible guide for another stack.
+## Commandes
+
+- `pnpm dev` : serveur de développement (port `PORT`, 3000 par défaut).
+- `pnpm build` puis `pnpm start` : construit et sert la version de production.
+- `pnpm db:migrate` : applique les migrations versionnées.
+- `pnpm db:push` : génère une migration après modification de `drizzle/schema.ts`, puis l'applique.
+- `pnpm check` / `pnpm test` : types et tests.
+
+Les tests de `server/postgres.test.ts` s'exécutent seulement si `TEST_DATABASE_URL` désigne une base dédiée aux tests : ils y écrivent des données.
+
+## Comptes
+
+L'authentification est locale : adresse e-mail et mot de passe (haché avec scrypt), session de 30 jours dans un cookie signé par `SESSION_SECRET`. Changer ce secret déconnecte tout le monde.

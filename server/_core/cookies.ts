@@ -1,6 +1,6 @@
 import type { CookieOptions, Request } from "express";
 
-export function getSessionCookieOptions(_req: Request): CookieOptions {
-  // Preview is public HTTPS in a cross-site frame even when the upstream request is HTTP.
-  return { httpOnly: true, path: "/", sameSite: "none", secure: true };
+export function getSessionCookieOptions(req: Request): CookieOptions {
+  // En local l'application est servie en HTTP : un cookie Secure serait refusé.
+  return { httpOnly: true, path: "/", sameSite: "lax", secure: req.secure };
 }

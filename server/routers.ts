@@ -1,10 +1,24 @@
-import { COOKIE_NAME } from "@shared/const";
+import { COOKIE_NAME, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { hashPassword, startSession, verifyPassword } from "./_core/auth";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
+import { createUser, getUserByEmail, touchLastSignedIn } from "./db";
 import * as business from "./quincaillerie";
+
+const emailInput = z.string().trim().toLowerCase().max(320).pipe(z.email());
+
+/** Une erreur SQL contient la requête et ses paramètres : ne jamais la renvoyer au navigateur. */
+async function hideDbError<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    console.error("[Auth] Erreur de base de données :", (error as { cause?: { message?: string } }).cause?.message ?? "inconnue");
+    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "La base de données ne répond pas. Réessayez dans un instant." });
+  }
+}
 
 async function requireMembership(userId: number, allowed?: business.ShopRole[]) {
   const membership = await business.getMembership(userId);
@@ -22,9 +36,26 @@ export const appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),
+    register: publicProcedure.input(z.object({
+      name: z.string().trim().min(2).max(120), email: emailInput, password: z.string().min(MIN_PASSWORD_LENGTH).max(200),
+    })).mutation(async ({ ctx, input }) => {
+      const passwordHash = await hashPassword(input.password);
+      const user = await hideDbError(createUser({ name: input.name, email: input.email, passwordHash }));
+      if (!user) throw new TRPCError({ code: "CONFLICT", message: "Un compte existe déjà avec cette adresse e-mail." });
+      await startSession(ctx.req, ctx.res, user.id);
+      return { success: true } as const;
+    }),
+    login: publicProcedure.input(z.object({ email: emailInput, password: z.string().min(1).max(200) })).mutation(async ({ ctx, input }) => {
+      const user = await hideDbError(getUserByEmail(input.email));
+      const valid = await verifyPassword(input.password, user?.passwordHash);
+      if (!user || !valid) throw new TRPCError({ code: "UNAUTHORIZED", message: "Adresse e-mail ou mot de passe incorrect." });
+      await hideDbError(touchLastSignedIn(user.id));
+      await startSession(ctx.req, ctx.res, user.id);
+      return { success: true } as const;
+    }),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
+      ctx.res.clearCookie(COOKIE_NAME, cookieOptions);
       return { success: true } as const;
     }),
   }),

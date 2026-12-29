@@ -7,11 +7,8 @@ import InventoryPage from "@/pages/InventoryPage";
 import SalesPage from "@/pages/SalesPage";
 import CashPage from "@/pages/CashPage";
 import WorkspaceLayout from "@/components/WorkspaceLayout";
-import { useEffect } from "react";
-import { toast } from "sonner";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { loginErrorMessage } from "./const";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
 function AppRoutes() {
@@ -27,10 +24,6 @@ function AppRoutes() {
 }
 
 function App() {
-  useEffect(() => {
-    const message = loginErrorMessage();
-    if (message) toast.error(message);
-  }, []);
   return <ErrorBoundary><ThemeProvider defaultTheme="light"><TooltipProvider><Toaster/><AppRoutes/></TooltipProvider></ThemeProvider></ErrorBoundary>;
 }
 export default App;

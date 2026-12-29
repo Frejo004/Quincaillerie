@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import { startLogin } from "@/const";
+import LoginScreen from "@/components/LoginScreen";
 import { trpc } from "@/lib/trpc";
 import { Boxes, ClipboardList, HardHat, LayoutDashboard, LogOut, Plus, ReceiptText, Search, Store, Wallet } from "lucide-react";
 import { FormEvent, ReactNode, useState } from "react";
@@ -25,7 +25,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   });
 
   if (loading || (user && workspace.isLoading)) return <div className="app-loading"><div className="loading-mark">Q</div><p>Préparation de votre espace…</p></div>;
-  if (!user) return <main className="login-screen"><div className="login-card"><div className="brand-mark large"><HardHat size={27} /></div><p className="eyebrow">GESTION QUINCAILLERIE</p><h1>La boutique, bien tenue.</h1><p className="muted">Connectez-vous pour gérer votre stock, vos ventes et vos inventaires.</p><button className="button button-primary full" onClick={() => startLogin()}>Continuer avec Manus</button><small>Vos données sont accessibles uniquement après connexion.</small></div></main>;
+  if (!user) return <LoginScreen />;
   if (workspace.isError) return <main className="login-screen"><div className="login-card"><h1>Connexion impossible</h1><p className="muted">{workspace.error.message}</p><button className="button button-secondary" onClick={() => workspace.refetch()}>Réessayer</button><button className="text-button" onClick={() => logout()}>Se déconnecter</button></div></main>;
   if (!workspace.data) return <main className="login-screen"><form className="login-card" onSubmit={(event: FormEvent) => { event.preventDefault(); if (shopName.trim().length < 2) return toast.error("Saisissez le nom de votre boutique."); createShop.mutate({ name: shopName.trim() }); }}><div className="brand-mark large"><Store size={27} /></div><p className="eyebrow">PREMIÈRE ÉTAPE</p><h1>Créez votre boutique</h1><p className="muted">Votre compte sera le gérant principal. Vous pourrez ensuite ajouter les vendeurs.</p><label className="field-label" htmlFor="shop-name">Nom de la boutique</label><input id="shop-name" className="input" autoFocus maxLength={180} placeholder="Ex. Quincaillerie Espoir" value={shopName} onChange={event => setShopName(event.target.value)} /><button className="button button-primary full" disabled={createShop.isPending}><Plus size={17} />{createShop.isPending ? "Création…" : "Créer ma boutique"}</button></form></main>;
 

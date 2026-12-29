@@ -1,27 +1,20 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
-import { sdk, type AuthenticatedUser } from "./sdk";
+import type { PublicUser } from "../db";
+import { authenticateRequest } from "./auth";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
-  user: AuthenticatedUser | null;
+  user: PublicUser | null;
 };
 
-export async function createContext(
-  opts: CreateExpressContextOptions
-): Promise<TrpcContext> {
-  let user: AuthenticatedUser | null = null;
-
+export async function createContext({ req, res }: CreateExpressContextOptions): Promise<TrpcContext> {
+  let user: PublicUser | null = null;
   try {
-    user = await sdk.authenticateRequest(opts.req);
+    user = await authenticateRequest(req);
   } catch (error) {
-    // Authentication is optional for public procedures.
-    user = null;
+    // Les procédures publiques restent accessibles si la base ne répond pas.
+    console.error("[Auth] Lecture de la session impossible :", error);
   }
-
-  return {
-    req: opts.req,
-    res: opts.res,
-    user,
-  };
+  return { req, res, user };
 }

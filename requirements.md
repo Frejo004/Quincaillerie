@@ -21,4 +21,4 @@ Application en français pour les quincailleries de détail et de quartier au B�
 - Jusqu’à activation réelle de la facturation normalisée DGI, le reçu porte la mention « Reçu non fiscal ».
 
 ## Contraintes et éléments non livrés dans cette phase
-Le projet est actuellement un projet WebDev React/Express/tRPC avec Drizzle et base gérée MySQL-compatible. Cette phase utilise la base gérée disponible et son dialecte Drizzle sans la présenter comme PostgreSQL. L’architecture demandée PostgreSQL local + Electron Windows, la PWA hors ligne complète/Dexie, Supabase, le protocole de synchronisation multi-appareils, l’impression, les sauvegardes/restaurations et la certification DGI ne sont pas réalisés par ces écrans ; ils exigent des phases séparées.
+Le projet est une application web React/Express/tRPC avec Drizzle et PostgreSQL local. L’installateur Electron Windows avec PostgreSQL embarqué, la PWA hors ligne complète/Dexie, Supabase, le protocole de synchronisation multi-appareils, l’impression, les sauvegardes/restaurations et la certification DGI ne sont pas réalisés par ces écrans ; ils exigent des phases séparées.

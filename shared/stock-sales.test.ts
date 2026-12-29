@@ -18,7 +18,7 @@ describe("règles stock et vente", () => {
   });
 
   it("applique un prix plancher par unité vendue après conversion", () => {
-    expect(() => assertAbovePriceFloor(900, 100, 10)).not.toThrow();
+    expect(() => assertAbovePriceFloor(1000, 100, 10)).not.toThrow();
     expect(() => assertAbovePriceFloor(999, 100, 10)).toThrow(/prix plancher/);
     expect(() => assertAbovePriceFloor(50, null, 1)).not.toThrow();
   });
